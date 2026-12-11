@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Synthetic saved-view probe V4</title>
+<style>body{font:16px system-ui,sans-serif;color:#17283d;margin:16px}h2{font-size:18px;margin:0 0 10px}p{margin:6px 0}form{position:absolute;top:108px;left:16px;width:calc(100% - 32px)}label{display:block;height:22px}input{display:block;width:min(480px,100%);height:34px;box-sizing:border-box;font:16px monospace}button{margin-top:8px;padding:6px 12px}</style>
+<body><h2>Synthetic saved-view probe V4</h2><p id="load">QA_V4_STATIC_OK</p><p id="result">QA_NO_READ</p>
+<form id="run" autocomplete="off" hidden><label for="fixture">Synthetic fixture JSON</label><input id="fixture" type="text" required autocomplete="off" spellcheck="false"><button type="submit">Preview and save QA card</button></form>
+<script type="module">
+const load=document.getElementById('load'),out=document.getElementById('result'),form=document.getElementById('run');
+const bounded=p=>Promise.race([p,new Promise((_,reject)=>setTimeout(()=>reject(Error('qa_timeout')),12000))]);
+async function start(){
+ if(window.parent===window){out.textContent='QA_V4_STANDALONE_NO_READ';return}
+ try{
+  const {bitable,DashboardState,Rollup}=await import('./sdk/index.mjs');
+  const d=bitable.dashboard;
+  load.textContent='QA_V4_SDK_IMPORTED';
+  if(d.state===DashboardState.Create||d.state===DashboardState.Config){
+   form.hidden=false;
+   form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const btn=form.querySelector('button');btn.disabled=true;
+    try{
+     const cfg=JSON.parse(document.getElementById('fixture').value);
+     if(!/^tbl[A-Za-z0-9]{8,30}$/.test(cfg.table)||!/^fld[A-Za-z0-9]{5,30}$/.test(cfg.group)||!/^fld[A-Za-z0-9]{5,30}$/.test(cfg.series)||!/^qa_[a-z_]+$/.test(cfg.label)){out.textContent='QA_V4_INVALID_FIXTURE';return}
+     const dataConditions=[{tableId:cfg.table,groups:[{fieldId:cfg.group}],series:[{fieldId:cfg.series,rollup:Rollup.SUM}]}];
+     const data=await bounded(d.getPreviewData(dataConditions));
+     if(!JSON.stringify(data).includes(cfg.label)){out.textContent='QA_V4_LABEL_MISMATCH';return}
+     out.textContent='QA_V4_SAVING';
+     await d.saveConfig({dataConditions,customConfig:{syntheticProbe:'v4',expectedLabel:cfg.label}});
+     out.textContent='QA_V4_SAVE_RETURNED';
+    }catch(_){out.textContent='QA_V4_CONFIG_ERROR'}finally{btn.disabled=false}
+   });return;
+  }
+  if(d.state===DashboardState.View||d.state===DashboardState.FullScreen){
+   const config=await bounded(d.getConfig());
+   const c=config?.customConfig;
+   if(c?.syntheticProbe!=='v4'||!/^qa_[a-z_]+$/.test(c.expectedLabel)){out.textContent='QA_V4_UNCONFIGURED_NO_READ';return}
+   const data=await bounded(d.getData());
+   out.textContent=JSON.stringify(data).includes(c.expectedLabel)?'QA_V4_SAVED_VIEW_PASS':'QA_V4_SAVED_VIEW_MISMATCH';return;
+  }
+  out.textContent='QA_V4_UNSUPPORTED_STATE';
+ }catch(_){out.textContent='QA_V4_SDK_OR_VIEW_ERROR'}
+}
+start();
+</script></body></html>
