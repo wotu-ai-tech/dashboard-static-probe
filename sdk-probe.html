@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Read-only synthetic SDK probe</title>
+<style>body{font:16px system-ui,sans-serif;color:#17283d;margin:16px}h2{font-size:18px}p{margin:8px 0}#result{font-weight:600}</style>
+<body><h2>Read-only synthetic SDK probe</h2><p id="load">QA_STATIC_OK</p><p id="result">QA_WAITING_FOR_SYNTHETIC_FIXTURE</p>
+<script type="module">
+const out=document.getElementById('result');
+async function run(){
+ if(window.parent===window){out.textContent='QA_STANDALONE_NO_READ';return}
+ try{
+  const raw=location.hash.slice(1);
+  if(!raw){out.textContent='QA_EMBEDDED_NO_READ';return}
+  const cfg=JSON.parse(decodeURIComponent(raw));
+  if(!/^tbl[A-Za-z0-9]{8,30}$/.test(cfg.table)||!/^fld[A-Za-z0-9]{5,30}$/.test(cfg.group)||!/^fld[A-Za-z0-9]{5,30}$/.test(cfg.series)||!/^qa_[a-z_]+$/.test(cfg.label)){out.textContent='QA_INVALID_FIXTURE';return}
+  const {bitable,DashboardState,Rollup}=await import('./sdk/index.mjs');
+  document.getElementById('load').textContent='QA_SDK_IMPORTED';
+  const state=bitable.dashboard.state;
+  if(state!==DashboardState.Create&&state!==DashboardState.Config){out.textContent='QA_READ_DISABLED_OUTSIDE_PREVIEW';return}
+  const data=await Promise.race([bitable.dashboard.getPreviewData([{tableId:cfg.table,groups:[{fieldId:cfg.group}],series:[{fieldId:cfg.series,rollup:Rollup.SUM}]}]),new Promise((_,reject)=>setTimeout(()=>reject(Error('timeout')),12000))]);
+  const text=JSON.stringify(data);
+  out.textContent=typeof text==='string'&&text.includes(cfg.label)?'QA_SDK_DATA_PASS':'QA_SDK_DATA_NOT_MATCHED';
+ }catch(e){out.textContent='QA_SDK_READ_UNAVAILABLE'}
+}
+run();
+</script></body></html>
