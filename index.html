@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Static dashboard probe</title>
+<style>body{font:16px system-ui,sans-serif;color:#17283d;margin:16px}p{margin:8px 0}#status{font-weight:600}</style>
+<body><h2>Static dashboard probe</h2><p id="status">QA_HTML_STATIC</p><p id="context"></p>
+<script>document.getElementById('status').textContent='QA_HTML_SCRIPT_OK';document.getElementById('context').textContent=window.parent===window?'QA_STANDALONE':'QA_EMBEDDED';</script>
+</body></html>
