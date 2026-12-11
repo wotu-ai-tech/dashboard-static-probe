@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Synthetic SDK probe V3</title>
+<style>body{font:16px system-ui,sans-serif;color:#17283d;margin:16px}#version{position:absolute;left:16px;top:16px;width:16px;height:16px;background:#176ba3}h2{font-size:18px;margin:0 0 10px 26px}p{margin:6px 0}form{position:absolute;top:108px;left:16px;width:calc(100% - 32px)}label{display:block;height:22px}input{display:block;width:min(480px,100%);height:34px;box-sizing:border-box;font:16px monospace}button{margin-top:8px;padding:6px 12px}</style>
+<body><span id="version"></span><h2>Synthetic SDK probe V3</h2><p id="load">QA_V3_STATIC_OK</p><p id="result">QA_NO_READ</p>
+<form id="run" autocomplete="off"><label for="fixture">Synthetic fixture JSON</label><input id="fixture" type="text" required autocomplete="off" spellcheck="false"><button type="submit">Run read-only QA</button></form>
+<script type="module">
+const load=document.getElementById('load'),out=document.getElementById('result');
+let sdk;
+const ready=(async()=>{
+ if(window.parent===window){load.textContent='QA_V3_STANDALONE_NO_READ';return false}
+ try{sdk=await import('./sdk/index.mjs');load.textContent='QA_V3_SDK_IMPORTED';return true}
+ catch(e){load.textContent='QA_V3_IMPORT_FAILED_'+(e instanceof TypeError?'TYPE_ERROR':'OTHER');return false}
+})();
+document.getElementById('run').addEventListener('submit',async e=>{
+ e.preventDefault();
+ if(!await ready){out.textContent='QA_V3_READ_NOT_STARTED';return}
+ let cfg;
+ try{cfg=JSON.parse(document.getElementById('fixture').value.trim())}
+ catch(_){out.textContent='QA_V3_INVALID_JSON';return}
+ if(!/^tbl[A-Za-z0-9]{8,30}$/.test(cfg.table)||!/^fld[A-Za-z0-9]{5,30}$/.test(cfg.group)||!/^fld[A-Za-z0-9]{5,30}$/.test(cfg.series)||!/^qa_[a-z_]+$/.test(cfg.label)){out.textContent='QA_V3_INVALID_FIXTURE';return}
+ try{
+  const {bitable,DashboardState,Rollup}=sdk;
+  const state=bitable.dashboard.state;
+  if(state!==DashboardState.Create&&state!==DashboardState.Config){out.textContent='QA_V3_NOT_PREVIEW_STATE';return}
+  out.textContent='QA_V3_READING';
+  const data=await Promise.race([bitable.dashboard.getPreviewData([{tableId:cfg.table,groups:[{fieldId:cfg.group}],series:[{fieldId:cfg.series,rollup:Rollup.SUM}]}]),new Promise((_,reject)=>setTimeout(()=>reject(Error('qa_timeout')),12000))]);
+  out.textContent=JSON.stringify(data).includes(cfg.label)?'QA_V3_DATA_PASS':'QA_V3_DATA_RETURNED_LABEL_MISMATCH';
+ }catch(e){out.textContent=e?.message==='qa_timeout'?'QA_V3_READ_TIMEOUT':'QA_V3_READ_REJECTED'}
+});
+</script></body></html>
