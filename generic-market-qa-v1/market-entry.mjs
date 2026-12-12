@@ -1,3 +1,4 @@
+import {readBudget} from './deadline.mjs';
 import {translator,language} from './i18n.mjs';
 import {configFromSelection,marketAdapter,unseal,wrapDashboard} from './market-binding.mjs';
 import {mountCompanyWidget} from './widget.mjs';
@@ -30,15 +31,15 @@ function options(el,items,label='name'){
 function clearPreview(){clearTimeout(timer);timer=null;$('preview-pane').setAttribute('aria-busy','false');sequence++;widget?.dispose();widget=null;activeConfig=null;content.replaceChildren();status.textContent='';save.hidden=true;refresh.hidden=true}
 async function mount(c){
  clearPreview();const id=sequence;
- try{const adapter=await marketAdapter(c,locale);if(id!==sequence)return;activeConfig=c;widget=mountCompanyWidget(wrapDashboard(d,adapter),adapter,{update});await widget.initial}catch{if(id===sequence)error()}
+ try{const adapter=await readBudget()(()=>marketAdapter(c,locale));if(id!==sequence)return;activeConfig=c;widget=mountCompanyWidget(wrapDashboard(d,adapter),adapter,{update});await widget.initial}catch{if(id===sequence)error()}
 }
 async function selectTable(){
  clearPreview();const id=++tableSequence;
  options($('view'),[]);options($('period'),[]);options($('tag'),[]);
  if(!$('table').value)return;
  try{
-  const table=await base.getTableById($('table').value);
-  const [views,fields]=await Promise.all([table.getViewMetaList(),table.getFieldMetaList()]);
+  const read=readBudget(),table=await read(()=>base.getTableById($('table').value));
+  const [views,fields]=await read(()=>Promise.all([table.getViewMetaList(),table.getFieldMetaList()]));
   if(id!==tableSequence)return;
   options($('view'),views);options($('period'),fields);options($('tag'),fields)
  }catch{if(id===tableSequence)error()}
@@ -47,10 +48,10 @@ async function start(){
  localize();$('language').value=locale;
  if(parent===window){error();return}
  try{
-  const {bitable}=await import('./sdk/index.mjs');d=bitable.dashboard;base=bitable.base;const configMode=['Create','Config'].includes(d.state);$('config-pane').hidden=!configMode;$('shell').classList.toggle('is-config',configMode);document.querySelector('.language-row').hidden=!configMode;
+  const {bitable}=await readBudget()(()=>import('./sdk/index.mjs'));d=bitable.dashboard;base=bitable.base;const configMode=['Create','Config'].includes(d.state);$('config-pane').hidden=!configMode;$('shell').classList.toggle('is-config',configMode);document.querySelector('.language-row').hidden=!configMode;
   if(d.state==='Create'){
    form.hidden=false;status.textContent=t('configure');
-   options($('table'),await base.getTableMetaList());await selectTable();
+   options($('table'),await readBudget()(()=>base.getTableMetaList()));await selectTable();
    $('table').addEventListener('change',()=>void selectTable());
    async function previewSelection(){
     clearTimeout(timer);timer=null;if(!form.checkValidity())return;
@@ -60,7 +61,7 @@ async function start(){
    for(const id of ['view','period','tag','subject','section'])$(id).addEventListener('input',changed);
    form.addEventListener('submit',e=>{e.preventDefault();void previewSelection()});
   }else if(['View','FullScreen','Config'].includes(d.state)){
-   const {config}=await unseal(await d.getConfig());
+   const {config}=await readBudget()(async()=>unseal(await d.getConfig()));
    $('locked').hidden=d.state!=='Config';await mount(config)
   }else{error();return}
   $('language').addEventListener('change',async()=>{locale=language($('language').value);localize();try{if(activeConfig)await mount(activeConfig);else if(d.state==='Create')status.textContent=t('configure')}catch{error()}});

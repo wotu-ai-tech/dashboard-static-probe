@@ -1,3 +1,4 @@
+import {readBudget,ReadTimeout} from './deadline.mjs';
 // Generic widget lifecycle. Caller supplies a digest-verified configuration.
 // It never reads records, changes sharing, requests credentials or saves automatically.
 import {bindDashboard,renderGoals,renderKpis} from './display.mjs';
@@ -15,11 +16,12 @@ export function mountCompanyWidget(dashboard,adapter,ui){
   }
  };
  const unavailable=()=>view({status:'unavailable',html:'',canSave:false});
- const configured=async state=>{
+ const configured=async(state,read)=>{
   if(dashboard.state!==state)return false;
   let old;
-  try{old=await dashboard.getConfig();}
-  catch{
+  try{old=await read(()=>dashboard.getConfig());}
+  catch(e){
+   if(e instanceof ReadTimeout)throw e;
    // The real host rejects getConfig in Create before a new widget has a saved config.
    // Only that same new-widget state may use the verified preview mapping.
    return state==='Create'&&dashboard.state===state;
@@ -29,13 +31,13 @@ export function mountCompanyWidget(dashboard,adapter,ui){
    : state==='Config'&&adapter.validateConfig(old)===true);
  };
  const refresh=async()=>{
-  const id=++generation,state=dashboard.state;preview=null;view({status:'loading',html:'',canSave:false});
+  const id=++generation,state=dashboard.state,read=readBudget(ui.readTimeoutMs);preview=null;view({status:'loading',html:'',canSave:false});
   try{
-   if(!['Config','Create'].includes(state)||!await configured(state))fail();
+   if(!['Config','Create'].includes(state)||!await configured(state,read))fail();
    const c=structuredClone(adapter.config);
-   const raw=await dashboard.getPreviewData(c.dataConditions[0]);
+   const raw=await read(()=>dashboard.getPreviewData(c.dataConditions[0]));
    if(closed||id!==generation)return;
-   if(!await configured(state))fail();
+   if(!await configured(state,read))fail();
    const html=render(adapter.decode(raw,c),adapter.subject,adapter.locale);
    if(closed||id!==generation)return;
    preview={id,config:c,state};
@@ -45,11 +47,11 @@ export function mountCompanyWidget(dashboard,adapter,ui){
  const save=async()=>{
   if(closed||saving||!preview||preview.id!==generation||dashboard.state!==preview.state)return false;
   saving=true;
-  const id=generation,state=preview.state,config=structuredClone(preview.config);
+  const id=generation,state=preview.state,config=structuredClone(preview.config),read=readBudget(ui.readTimeoutMs);
   preview=null;
   view({status:'saving',html:'',canSave:false});
   try{
-   if(!await configured(state)||closed||id!==generation)fail();
+   if(!await configured(state,read)||closed||id!==generation)fail();
    if(await dashboard.saveConfig(config)!==true)fail();
    if(!closed&&id===generation)view({status:'saved',html:'',canSave:false});
    return true;
@@ -58,7 +60,7 @@ export function mountCompanyWidget(dashboard,adapter,ui){
  };
  let initial;
  if(['View','FullScreen'].includes(dashboard.state)){
-  binding=bindDashboard(dashboard,{...adapter,update:view,canRead:()=>['View','FullScreen'].includes(dashboard.state)});
+  binding=bindDashboard(dashboard,{...adapter,update:view,readTimeoutMs:ui.readTimeoutMs,canRead:()=>['View','FullScreen'].includes(dashboard.state)});
   initial=binding.initial;
  }else if(['Create','Config'].includes(dashboard.state)){
   // Never overwrite an unrelated existing component. Create mode must be empty.

@@ -1,3 +1,4 @@
+import {readBudget} from './deadline.mjs';
 import {translator} from './i18n.mjs';
 export const PERIODS = ['昨日','本周','本月','本财季','本财年'];
 export const GOALS = PERIODS.slice(2);
@@ -88,25 +89,25 @@ export function renderGoals(snapshot,subject,locale='zh-CN') {
 export function renderKpis(snapshot,subject,locale='zh-CN') {
   return kpiSection(validateKpis(snapshot,subject),translator(locale));
 }
-export function bindDashboard(dashboard,{subject,validateConfig,decode,update,section='kpis',locale='zh-CN',canRead=()=>true}) {
+export function bindDashboard(dashboard,{subject,validateConfig,decode,update,section='kpis',locale='zh-CN',canRead=()=>true,readTimeoutMs}) {
   const renderer=section==='kpis'?renderKpis:section==='goals'?renderGoals:null;
   if(!renderer) throw new Error('Unverified display section');
   let generation=0,closed=false;
   async function refresh() {
     if(closed) return;
-    const id=++generation;
+    const id=++generation,read=readBudget(readTimeoutMs);
     update({status:'loading',html:''});
     try {
       if(canRead()!==true) throw new Error('Inactive view');
-      const config=await dashboard.getConfig();
+      const config=await read(()=>dashboard.getConfig());
       if(closed||id!==generation) return;
       if(canRead()!==true) throw new Error('Inactive view');
       if(validateConfig(config)!==true) throw new Error('Unverified config');
       const fingerprint=JSON.stringify(config);
-      const raw=await dashboard.getData();
+      const raw=await read(()=>dashboard.getData());
       if(closed||id!==generation) return;
       if(canRead()!==true) throw new Error('Inactive view');
-      const current=await dashboard.getConfig();
+      const current=await read(()=>dashboard.getConfig());
       if(closed||id!==generation) return;
       if(canRead()!==true) throw new Error('Inactive view');
       if(validateConfig(current)!==true) throw new Error('Configuration changed');

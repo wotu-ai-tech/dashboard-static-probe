@@ -1,3 +1,4 @@
+import {readBudget,ReadTimeout} from './deadline.mjs';
 import {canonical,configPin,makeAdapter} from './adapter.mjs';
 const MARK='five-period-tagged-market-v1';
 const fail=()=>{throw Error('INVALID_MARKET_CONFIGURATION')};
@@ -35,7 +36,7 @@ export function wrapDashboard(d,adapter){
  return {get state(){return d.state},
  async getConfig(){const c=await d.getConfig();if(d.state==='Create')return c;const {config}=await unseal(c);assertConfig(config);return config},
  async getPreviewData(condition){if(!['Create','Config'].includes(d.state)||canonical(condition)!==canonical(adapter.config.dataConditions[0]))fail();return d.getPreviewData(condition)},
- async saveConfig(c){assertConfig(c);const state=d.state;if(!['Create','Config'].includes(state))fail();const next=await seal(c);let old;try{old=await d.getConfig()}catch(e){if(state!=='Create')throw e}if(d.state!==state)fail();if(state==='Create'){if(old!=null&&!(Array.isArray(old.dataConditions)&&old.dataConditions.length===0&&(!old.customConfig||Object.keys(old.customConfig).length===0)))fail()}else{const previous=await unseal(old);assertConfig(previous.config)}if(d.state!==state)fail();return d.saveConfig(next)},
+ async saveConfig(c){assertConfig(c);const state=d.state;if(!['Create','Config'].includes(state))fail();const next=await seal(c);let old;try{old=await readBudget()(()=>d.getConfig())}catch(e){if(e instanceof ReadTimeout||state!=='Create')throw e}if(d.state!==state)fail();if(state==='Create'){if(old!=null&&!(Array.isArray(old.dataConditions)&&old.dataConditions.length===0&&(!old.customConfig||Object.keys(old.customConfig).length===0)))fail()}else{const previous=await unseal(old);assertConfig(previous.config)}if(d.state!==state)fail();return d.saveConfig(next)},
  async getData(){if(!['View','FullScreen'].includes(d.state))fail();return d.getData()},
  onDataChange:f=>d.onDataChange(f),onConfigChange:f=>d.onConfigChange(f),setRendered:()=>d.setRendered()
  };

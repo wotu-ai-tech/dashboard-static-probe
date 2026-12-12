@@ -1,3 +1,4 @@
+import {readBudget} from './deadline.mjs';
 import {makeAdapter} from './adapter.mjs';
 import {mountCompanyWidget} from './widget.mjs';
 const status=document.getElementById('status'),content=document.getElementById('content'),save=document.getElementById('save'),refresh=document.getElementById('refresh'),form=document.getElementById('config-form'),input=document.getElementById('config-input');
@@ -23,9 +24,9 @@ async function start(){
  const pin=document.querySelector('meta[name=config-pin]')?.content;
  if(!/^[0-9a-f]{64}$/.test(pin??'')){unavailable();return}
  try{
-  const {bitable}=await import('../sdk/index.mjs'),d=bitable.dashboard;mode=d.state;
+  const {bitable}=await readBudget()(()=>import('../sdk/index.mjs')),d=bitable.dashboard;mode=d.state;
   async function mount(c){
-   const adapter=await makeAdapter(c,pin);
+   const adapter=await readBudget()(()=>makeAdapter(c,pin));
    if(d.state!==mode)throw Error('STATE_CHANGED');
    widget?.dispose();widget=mountCompanyWidget(d,adapter,{update});await widget.initial;
   }
@@ -39,7 +40,7 @@ async function start(){
     try{const c=JSON.parse(input.value);await mount(c);input.value='';form.hidden=true}
     catch{unavailable()}finally{busy=false}
    });
-  }else if(['View','FullScreen','Config'].includes(mode)){await mount(await d.getConfig())}
+  }else if(['View','FullScreen','Config'].includes(mode)){await mount(await readBudget()(()=>d.getConfig()))}
   else unavailable();
  }catch{unavailable()}
 }
